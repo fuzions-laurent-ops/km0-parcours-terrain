@@ -9,8 +9,10 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,'Helvetica Neue',sans-serif}
 header{background:linear-gradient(135deg,var(--nuit),var(--nuit2));padding:10px 14px 8px}
-.hrow{display:flex;align-items:center;justify-content:space-between}
-h1{margin:0;font-size:15px;letter-spacing:.4px}
+.hrow{display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:50%;background:#fff;flex-shrink:0;
+ box-shadow:0 1px 6px #0008}
+h1{margin:0;font-size:15px;letter-spacing:.4px;flex:1;font-weight:800}
 h1 span{color:var(--cyan)}
 .tabs{display:flex;gap:6px}
 .tab{padding:7px 14px;border-radius:9px;font-weight:700;font-size:13px;background:#ffffff14;color:#9fb3d9}
@@ -44,7 +46,8 @@ li .ok{color:#7ee2a8;font-weight:800}
 </style></head><body>
 <header>
  <div class="hrow">
-  <h1>KM0 · <span>Pose des bornes</span></h1>
+  <img src="logo.png" alt="KM0" class="logo">
+  <h1>Pose des <span>bornes</span></h1>
   <div class="tabs">
    <div class="tab on" id="t10" onclick="setCourse(10)">10 km</div>
    <div class="tab" id="t5" onclick="setCourse(5)">5 km</div>
@@ -60,6 +63,9 @@ li .ok{color:#7ee2a8;font-weight:800}
 </div>
 <div class="btnrow">
  <button id="bDone" onclick="markDone()">✓ Panneau posé</button>
+ <button onclick="goNearest()">🎯 Plus proche</button>
+</div>
+<div class="btnrow">
  <button id="bCompass" class="ghost" onclick="initCompass()">🧭 Boussole</button>
  <button class="ghost" onclick="resetDone()">Reset</button>
 </div>
@@ -100,8 +106,8 @@ function onOrient(e){
 window.setHeading=h=>{heading=h;render();};  // test
 let done={10:JSON.parse(localStorage.getItem('km0done10')||'[]'),
           5:JSON.parse(localStorage.getItem('km0done5')||'[]')};
-function dist(a,b,c,d){const p=Math.PI/180;
- const x=Math.sin((d-b)*p/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin((d-b)*p/2)**2;
+function dist(a,b,c,d){const p=Math.PI/180;   // a,c = lat ; b,d = lon
+ const x=Math.sin((c-a)*p/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin((d-b)*p/2)**2;
  return 2*R*Math.asin(Math.sqrt(x));}
 function bearing(a,b,c,d){const p=Math.PI/180,y=Math.sin((d-b)*p)*Math.cos(c*p),
  x=Math.cos(a*p)*Math.sin(c*p)-Math.sin(a*p)*Math.cos(c*p)*Math.cos((d-b)*p);
@@ -125,12 +131,23 @@ function setCourse(c){course=c;sel=0;
  drawCourse();
  map.fitBounds(L.latLngBounds((c==10?C10:C5).map(b=>[b[1],b[2]])).pad(.08));
  render();}
+function nearestUndone(){
+ const B=course==10?C10:C5; let best=0,bd=1e18;
+ for(let i=0;i<B.length;i++){
+  if(done[course].includes(i))continue;
+  const m=pos?dist(pos[0],pos[1],B[i][1],B[i][2]):0;
+  if(m<bd){bd=m;best=i;}}
+ return best;}
+function goNearest(){sel=nearestUndone();render();
+ const B=course==10?C10:C5;
+ if(pos)map.panTo([B[sel][1],B[sel][2]]);}
 function markDone(){if(!(course in done))done[course]=[];
  if(!done[course].includes(sel))done[course].push(sel);
  localStorage.setItem('km0done'+course,JSON.stringify(done[course]));
+ sel=nearestUndone();
+ render();
  const B=course==10?C10:C5;
- for(let i=0;i<B.length;i++){if(!done[course].includes(i)){sel=i;break;}}
- render();}
+ if(pos)map.panTo([B[sel][1],B[sel][2]]);}
 function resetDone(){done[course]=[];sel=0;
  localStorage.setItem('km0done'+course,'[]');render();}
 function pick(i){sel=i;render();
@@ -166,16 +183,16 @@ function onPos(p){pos=[p.coords.latitude,p.coords.longitude];acc=p.coords.accura
  if(!me){me=L.circleMarker([pos[0],pos[1]],{radius:8,color:'#fff',weight:2.5,
    fillColor:'#2f8fff',fillOpacity:1}).addTo(map);
   accCircle=L.circle([pos[0],pos[1]],{radius:acc,color:'#2f8fff',weight:1,
-   fillColor:'#2f8fff',fillOpacity:.12}).addTo(map);}
+   fillColor:'#2f8fff',fillOpacity:.12}).addTo(map);
+  sel=nearestUndone();}   // première position : cible la plus proche non posée
  document.getElementById('warn').style.display=acc>25?'block':'none';
  render();}
 function onError(e){document.getElementById('status').textContent=
  'GPS indisponible : '+e.message+' — autorise la localisation pour cette page.';}
+setCourse(10);
 if(new URLSearchParams(location.search).get('mock')){
  onPos({coords:{latitude:48.8315,longitude:2.4335,accuracy:8}});}
 else if(navigator.geolocation){
  navigator.geolocation.watchPosition(onPos,onError,
   {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
-else onError({message:'navigateur non compatible'});
-setCourse(10);
 </script></body></html>
