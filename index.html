@@ -60,6 +60,7 @@ li .ok{color:#7ee2a8;font-weight:800}
 </div>
 <div class="btnrow">
  <button id="bDone" onclick="markDone()">✓ Panneau posé</button>
+ <button id="bCompass" class="ghost" onclick="initCompass()">🧭 Boussole</button>
  <button class="ghost" onclick="resetDone()">Reset</button>
 </div>
 <ul id="list"></ul>
@@ -78,6 +79,25 @@ const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([48.
 L.tileLayer('tiles/{z}/{x}/{y}.png',{maxZoom:17,minZoom:15}).addTo(map);
 L.control.zoom({position:'bottomright'}).addTo(map);
 let course=10, sel=0, pos=null, acc=null, markers=[], guide=null, me=null, accCircle=null;
+let heading=null;   // cap boussole du téléphone (deg horaires depuis le nord)
+function initCompass(){
+ const D=window.DeviceOrientationEvent;
+ if(!D){document.getElementById('status').textContent='Boussole non disponible sur cet appareil.';return;}
+ const attach=()=>window.addEventListener('deviceorientation',onOrient,true);
+ if(typeof D.requestPermission==='function'){   // iOS 13+
+  D.requestPermission().then(r=>{
+   if(r==='granted'){attach();document.getElementById('bCompass').style.opacity='.4';}
+   else document.getElementById('status').textContent='Permission boussole refusée.';
+  }).catch(()=>{});
+ } else {attach();document.getElementById('bCompass').style.opacity='.4';}
+}
+function onOrient(e){
+ let h=null;
+ if(typeof e.webkitCompassHeading==='number') h=e.webkitCompassHeading;      // iOS
+ else if(typeof e.alpha==='number') h=(360-e.alpha)%360;                     // Android
+ if(h!==null){heading=h;render();}
+}
+window.setHeading=h=>{heading=h;render();};  // test
 let done={10:JSON.parse(localStorage.getItem('km0done10')||'[]'),
           5:JSON.parse(localStorage.getItem('km0done5')||'[]')};
 function dist(a,b,c,d){const p=Math.PI/180;
@@ -133,10 +153,13 @@ function render(){
    deg=bearing(pos[0],pos[1],b[1],b[2]);
   document.getElementById('dist').textContent=m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km';
   document.getElementById('arrow').textContent='↑';
-  document.getElementById('arrow').style.transform=`rotate(${deg}deg)`;
+  const rel=heading===null?deg:((deg-heading)+360)%360;
+  document.getElementById('arrow').style.transform=`rotate(${rel}deg)`;
   const doneCount=done[course].length;
+  const capTxt=heading===null?` · <span style="opacity:.7">🧭 tap pour orienter la flèche</span>`
+                             :` · cap ${Math.round(heading)}°`;
   document.getElementById('status').innerHTML=
-   `GPS précis à <b>±${Math.round(acc)} m</b> · ${doneCount}/${B.length} panneaux posés`;}
+   `GPS précis à <b>±${Math.round(acc)} m</b> · ${doneCount}/${B.length} panneaux posés${capTxt}`;}
  if(me){me.setLatLng(pos);accCircle.setLatLng(pos).setRadius(acc);}
 }
 function onPos(p){pos=[p.coords.latitude,p.coords.longitude];acc=p.coords.accuracy;
