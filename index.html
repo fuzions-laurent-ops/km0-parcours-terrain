@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>KM0 · Pose des bornes</title>
+<style>
+:root{--nuit:#152750;--nuit2:#173663;--cyan:#3CC8FA;--rose:#F0609E;--bg:#0e1430;--txt:#eaf0fb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,'Helvetica Neue',sans-serif;
+ padding-bottom:env(safe-area-inset-bottom)}
+header{background:linear-gradient(135deg,var(--nuit),var(--nuit2));padding:14px 16px 10px}
+h1{margin:0;font-size:17px;letter-spacing:.5px}
+h1 span{color:var(--cyan)}
+.sub{font-size:11px;color:#9fb3d9;margin-top:2px}
+.tabs{display:flex;gap:8px;margin-top:10px}
+.tab{flex:1;text-align:center;padding:9px;border-radius:10px;font-weight:700;font-size:14px;
+ background:#ffffff14;color:#9fb3d9}
+.tab.on{background:var(--cyan);color:var(--nuit)}
+.tab.on5{background:var(--rose);color:#fff}
+#status{padding:8px 16px;font-size:12px;color:#9fb3d9}
+#status b{color:var(--txt)}
+.big{display:flex;align-items:center;gap:14px;padding:12px 16px}
+.arrow{width:74px;height:74px;border-radius:50%;background:#ffffff10;display:flex;align-items:center;
+ justify-content:center;font-size:38px;flex-shrink:0;transition:transform .3s}
+.readout{flex:1}
+.readout .d{font-size:34px;font-weight:800;letter-spacing:-1px}
+.readout .t{font-size:13px;color:#9fb3d9;margin-top:2px}
+ul{list-style:none;margin:0;padding:0 12px 20px}
+li{display:flex;align-items:center;gap:10px;background:#ffffff0d;border-radius:12px;
+ padding:11px 13px;margin-bottom:8px;cursor:pointer}
+li.sel{outline:2px solid var(--cyan)}
+li.done{opacity:.42}
+li .nm{font-weight:800;font-size:15px;min-width:66px}
+li .dist{margin-left:auto;font-weight:700;font-size:14px;color:var(--cyan)}
+li .ok{color:#7ee2a8;font-weight:800;font-size:16px}
+.gpswarn{background:#f0609e22;border:1px solid var(--rose);color:#ffd6e7;border-radius:10px;
+ margin:0 16px 10px;padding:9px 12px;font-size:12.5px}
+.note{padding:0 16px 16px;font-size:11.5px;color:#8fa3c9;line-height:1.5}
+.btnrow{display:flex;gap:8px;padding:0 16px 14px}
+button{flex:1;padding:12px;border:0;border-radius:12px;font-weight:800;font-size:14px;
+ background:var(--cyan);color:var(--nuit)}
+button.ghost{background:#ffffff14;color:var(--txt)}
+</style></head><body>
+<header>
+ <h1>KM0 · <span>Pose des bornes</span></h1>
+ <div class="sub">Édition au crépuscule · Bois de Vincennes</div>
+ <div class="tabs">
+  <div class="tab on" id="t10" onclick="setCourse(10)">10 km</div>
+  <div class="tab" id="t5" onclick="setCourse(5)">5 km</div>
+ </div>
+</header>
+<div id="status">GPS…</div>
+<div id="warn" class="gpswarn" style="display:none">Précision GPS faible — rapproche-toi d'un espace ouvert.</div>
+<div class="big">
+ <div class="arrow" id="arrow">↑</div>
+ <div class="readout"><div class="d" id="dist">—</div><div class="t" id="target">Borne : —</div></div>
+</div>
+<div class="btnrow">
+ <button id="bDone" onclick="markDone()">✓ Panneau posé</button>
+ <button class="ghost" onclick="resetDone()">Réinitialiser</button>
+</div>
+<ul id="list"></ul>
+<div class="note">Ajoute cette page à l'écran d'accueil (Partager → Sur l'écran d'accueil).
+Marque chaque panneau « posé » : c'est sauvegardé même si tu fermes l'app.</div>
+<script>
+const C10=[["DÉPART",48.83900,2.43617],["KM 1",48.83198,2.43438],["KM 2",48.82464,2.43529],
+["KM 3",48.82806,2.42622],["KM 4",48.83106,2.43308],["KM 5",48.83027,2.43407],
+["KM 6",48.82325,2.44040],["KM 7",48.82422,2.43172],["KM 8",48.83090,2.42832],
+["KM 9",48.83379,2.43362],["ARRIVÉE",48.83894,2.43632]];
+const C5=[["DÉPART",48.83900,2.43617],["KM 1",48.83198,2.43438],["KM 2",48.82464,2.43529],
+["KM 3",48.82806,2.42622],["KM 4",48.83106,2.43308],["ARRIVÉE (= départ)",48.83900,2.43617]];
+let course=10, sel=0, pos=null, acc=null;
+let done={10:JSON.parse(localStorage.getItem('km0done10')||'[]'),
+          5:JSON.parse(localStorage.getItem('km0done5')||'[]')};
+const R=6371000;
+function dist(a,b,c,d){const p=Math.PI/180;
+ const x=Math.sin((d-b)*p/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin((d-b)*p/2)**2;
+ return 2*R*Math.asin(Math.sqrt(x));}
+function bearing(a,b,c,d){const p=Math.PI/180,y=Math.sin((d-b)*p)*Math.cos(c*p),
+ x=Math.cos(a*p)*Math.sin(c*p)-Math.sin(a*p)*Math.cos(c*p)*Math.cos((d-b)*p);
+ return (Math.atan2(y,x)*180/Math.PI+360)%360;}
+function setCourse(c){course=c;sel=0;
+ document.getElementById('t10').className='tab'+(c==10?' on':'');
+ document.getElementById('t5').className='tab'+(c==5?' on5':'');
+ render();}
+function markDone(){if(!(course in done))done[course]=[];
+ if(!done[course].includes(sel))done[course].push(sel);
+ localStorage.setItem('km0done'+course,JSON.stringify(done[course]));
+ // passe à la borne suivante non posée
+ const B=course==10?C10:C5;
+ for(let i=0;i<B.length;i++){if(!done[course].includes(i)){sel=i;break;}}
+ render();}
+function resetDone(){done[course]=[];sel=0;
+ localStorage.setItem('km0done'+course,'[]');render();}
+function pick(i){sel=i;render();}
+function render(){
+ const B=course==10?C10:C5, ul=document.getElementById('list');
+ document.getElementById('target').textContent='Borne : '+B[sel][0];
+ document.getElementById('bDone').style.background=course==5?'var(--rose)':'var(--cyan)';
+ ul.innerHTML=B.map((b,i)=>{
+  let d='—';
+  if(pos){const m=dist(pos[0],pos[1],b[1],b[2]);
+   d=(m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km');
+}
+  const ok=done[course].includes(i);
+  return `<li class="${i==sel?'sel':''} ${ok?'done':''}" onclick="pick(${i})">
+   <span class="nm">${b[0]}</span>${ok?'<span class="ok">✓</span>':''}
+   <span class="dist">${d}</span></li>`;}).join('');
+ if(pos){const b=B[sel],m=dist(pos[0],pos[1],b[1],b[2]),
+   deg=bearing(pos[0],pos[1],b[1],b[2]);
+  document.getElementById('dist').textContent=m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km';
+  document.getElementById('arrow').textContent='↑';
+  document.getElementById('arrow').style.transform=`rotate(${deg}deg)`;
+  const doneCount=done[course].length;
+  document.getElementById('status').innerHTML=
+   `GPS précis à <b>±${Math.round(acc)} m</b> · ${doneCount}/${B.length} panneaux posés`;}
+}
+function onPos(p){pos=[p.coords.latitude,p.coords.longitude];acc=p.coords.accuracy;
+ document.getElementById('warn').style.display=acc>25?'block':'none';
+ render();}
+function onError(e){document.getElementById('status').textContent=
+ 'GPS indisponible : '+e.message+' — autorise la localisation pour cette page.';}
+if(new URLSearchParams(location.search).get('mock')){
+ onPos({coords:{latitude:48.8315,longitude:2.4335,accuracy:8}});}
+else if(navigator.geolocation){
+ navigator.geolocation.watchPosition(onPos,onError,
+  {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
+else onError({message:'navigateur non compatible'});
+setCourse(10);
+</script></body></html>
